@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WMS - Sistema de Almacén</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#2563eb', // blue-600
+                        secondary: '#475569', // slate-600
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .sidebar-item {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .sidebar-item:hover {
+            background-color: #e2e8f0;
+            color: #0f172a;
+        }
+
+        .sidebar-item.active {
+            background-color: #eff6ff;
+            color: #2563eb;
+            border-right: 4px solid #2563eb;
+        }
+
+        .hidden-view {
+            display: none !important;
+        }
+
+        /* Modal Animation */
+        .modal {
+            transition: opacity 0.25s ease;
+        }
+
+        body.modal-open {
+            overflow: hidden;
+        }
+
+        /* Badges */
+        .badge {
+            @apply inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset;
+        }
+
+        .badge-red {
+            @apply bg-red-50 text-red-700 ring-red-600/10;
+        }
+
+        .badge-green {
+            @apply bg-green-50 text-green-700 ring-green-600/20;
+        }
+
+        .badge-yellow {
+            @apply bg-yellow-50 text-yellow-800 ring-yellow-600/20;
+        }
+
+        .badge-blue {
+            @apply bg-blue-50 text-blue-700 ring-blue-700/10;
+        }
+    </style>
+</head>
+
+<body class="flex h-screen overflow-hidden text-slate-800">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col shadow-sm select-none z-10">
+        <div
+            class="h-16 flex items-center px-6 border-b border-slate-200 text-primary font-bold text-xl uppercase tracking-wider">
+            <i class="fa-solid fa-boxes-stacked mr-3"></i> WMS Pro
+        </div>
+        <nav class="flex-1 overflow-y-auto py-4">
+            <ul class="space-y-1">
+                <li>
+                    <a href="#" onclick="switchView('dashboard')" id="nav-dashboard"
+                        class="sidebar-item active flex items-center px-6 py-3 text-sm font-medium text-slate-700">
+                        <i class="fa-solid fa-chart-pie w-6 text-center mr-2"></i> Dashboard
+                    </a>
+                </li>
+                <li>
+                    <a href="#" onclick="switchView('inventario')" id="nav-inventario"
+                        class="sidebar-item flex items-center px-6 py-3 text-sm font-medium text-slate-700">
+                        <i class="fa-solid fa-boxes-packing w-6 text-center mr-2"></i> Inventario
+                    </a>
+                </li>
+                <li>
+                    <a href="#" onclick="switchView('herramientas')" id="nav-herramientas"
+                        class="sidebar-item flex items-center px-6 py-3 text-sm font-medium text-slate-700">
+                        <i class="fa-solid fa-screwdriver-wrench w-6 text-center mr-2"></i> Herramientas
+                    </a>
+                </li>
+                <li>
+                    <a href="#" onclick="switchView('epp')" id="nav-epp"
+                        class="sidebar-item flex items-center px-6 py-3 text-sm font-medium text-slate-700">
+                        <i class="fa-solid fa-hard-hat w-6 text-center mr-2"></i> Gestión EPP
+                    </a>
+                </li>
+                <li>
+                    <a href="#" onclick="switchView('quimicos')" id="nav-quimicos"
+                        class="sidebar-item flex items-center px-6 py-3 text-sm font-medium text-slate-700">
+                        <i class="fa-solid fa-flask w-6 text-center mr-2"></i> Química/Seguridad
+                    </a>
+                </li>
+            </ul>
+        </nav>
+        <div class="p-4 border-t border-slate-200">
+            <button onclick="window.location.href='/api/export/csv'"
+                class="w-full flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-white font-medium py-2 px-4 rounded-md transition-colors shadow-sm">
+                <i class="fa-solid fa-file-export mr-2"></i> Exportar CSV
+            </button>
+            <p class="text-xs text-center text-slate-400 mt-3">Versión 1.0.0</p>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-screen overflow-hidden bg-slate-50 relative">
+        <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 shadow-sm z-0">
+            <h1 id="topbar-title" class="text-xl font-bold text-slate-800">Panel de Control</h1>
+            <div class="text-sm text-slate-500 font-medium">
+                <i class="fa-regular fa-calendar mr-2"></i> <span id="current-date"></span>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-x-hidden overflow-y-auto bg-slate-50 p-8">
+
+            <!-- VIEW: DASHBOARD -->
+            <div id="view-dashboard" class="view-section">
+                <div class="grid grid-cols-1 md:grid-cols-2 ml:grid-cols-4 lg:grid-cols-4 gap-6 mb-8">
+                    <!-- KPI 1 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 flex items-center">
+                        <div class="rounded-full bg-blue-100 p-3 text-blue-600 mr-4">
+                            <i class="fa-solid fa-box text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">Total Inventario</p>
+                            <h3 class="text-2xl font-bold text-slate-800" id="kpi-inventario">-</h3>
+                        </div>
+                    </div>
+                    <!-- KPI 2 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 flex items-center">
+                        <div class="rounded-full bg-red-100 p-3 text-red-600 mr-4">
+                            <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">Alertas de Stock</p>
+                            <h3 class="text-2xl font-bold text-red-600" id="kpi-alertas">-</h3>
+                        </div>
+                    </div>
+                    <!-- KPI 3 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 flex items-center">
+                        <div class="rounded-full bg-yellow-100 p-3 text-yellow-600 mr-4">
+                            <i class="fa-solid fa-hand-holding-hand text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">Herr. Prestadas</p>
+                            <h3 class="text-2xl font-bold text-slate-800" id="kpi-prestadas">-</h3>
+                        </div>
+                    </div>
+                    <!-- KPI 4 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 flex items-center">
+                        <div class="rounded-full bg-orange-100 p-3 text-orange-600 mr-4">
+                            <i class="fa-solid fa-skull-crossbones text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">Químicos Críticos</p>
+                            <h3 class="text-2xl font-bold text-slate-800" id="kpi-quimicos">-</h3>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CHARTS ROW 1: Bar (Stock) + Pie (Categorías) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                        <h3 class="text-base font-semibold text-slate-700 mb-4"><i
+                                class="fa-solid fa-chart-column text-primary mr-2"></i>Stock Actual vs Mínimo</h3>
+                        <div style="position:relative; height:280px;"><canvas id="chart-stock-bar"></canvas></div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                        <h3 class="text-base font-semibold text-slate-700 mb-4"><i
+                                class="fa-solid fa-chart-pie text-primary mr-2"></i>Inventario por Categoría</h3>
+                        <div style="position:relative; height:280px;"><canvas id="chart-cat-pie"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- CHARTS ROW 2: Pie (Herramientas) + Pie (Químicos) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                        <h3 class="text-base font-semibold text-slate-700 mb-4"><i
+                                class="fa-solid fa-screwdriver-wrench text-yellow-500 mr-2"></i>Estado Herramientas</h3>
+                        <div style="position:relative; height:280px;"><canvas id="chart-herr-pie"></canvas></div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                        <h3 class="text-base font-semibold text-slate-700 mb-4"><i
+                                class="fa-solid fa-flask text-red-500 mr-2"></i>Riesgo Químicos</h3>
+                        <div style="position:relative; height:280px;"><canvas id="chart-quim-pie"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- CHARTS ROW 3: Bar (EPP Entregas) -->
+                <div class="grid grid-cols-1 gap-6 mb-6">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                        <h3 class="text-base font-semibold text-slate-700 mb-4"><i
+                                class="fa-solid fa-hard-hat text-green-500 mr-2"></i>EPP: Entregas por Tipo</h3>
+                        <div style="position:relative; height:260px;"><canvas id="chart-epp-bar"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+                    <i class="fa-solid fa-database text-4xl text-slate-300 mb-4"></i>
+                    <h2 class="text-xl font-bold text-slate-700 mb-2">Base de Datos BI Lista</h2>
+                    <p class="text-slate-500 mb-6 max-w-md mx-auto">La base de datos se guarda en un archivo plano en
+                        formato ISO 8601 compatible con Tableau, PowerBI y Looker.</p>
+                    <button onclick="window.location.href='/api/export/csv'"
+                        class="bg-primary hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg shadow-md transition-all">
+                        <i class="fa-solid fa-cloud-arrow-down mr-2"></i> Descargar Maestro CSV
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW: INVENTARIO -->
+            <div id="view-inventario" class="view-section hidden-view">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Catálogo de Productos</h2>
+                    <button onclick="openModal('modal-inventario')"
+                        class="btn-primary bg-primary hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium text-sm transition shadow-sm">
+                        <i class="fa-solid fa-plus mr-2"></i> Nuevo Producto
+                    </button>
+                </div>
+                <div class="bg-white shadow-sm ring-1 ring-black ring-opacity-5 rounded-lg overflow-hidden">
+                    <table class="min-w-full divide-y divide-gray-300">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">
+                                    SKU</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Descripción</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Categoría</th>
+                                <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">
+                                    Stock</th>
+                                <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">
+                                    Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-inventario" class="divide-y divide-gray-200 bg-white">
+                            <!-- Inyectado por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- VIEW: HERRAMIENTAS -->
+            <div id="view-herramientas" class="view-section hidden-view">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Control de Herramientas</h2>
+                    <button onclick="openModal('modal-herramienta')"
+                        class="bg-primary hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium text-sm transition shadow-sm">
+                        <i class="fa-solid fa-plus mr-2"></i> Alta Herramienta
+                    </button>
+                </div>
+                <div class="bg-white shadow-sm ring-1 ring-black ring-opacity-5 rounded-lg overflow-hidden">
+                    <table class="min-w-full divide-y divide-gray-300">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">
+                                    Nombre</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Estado
+                                    Fisico</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Estatus Operativo</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Asignado A</th>
+                                <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">
+                                    Entr/Devol</th>
+                                <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900 pr-4">
+                                    Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-herramientas" class="divide-y divide-gray-200 bg-white">
+                            <!-- Inyectado por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- VIEW: EPP -->
+            <div id="view-epp" class="view-section hidden-view">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Asignación de EPP</h2>
+                    <button onclick="openModal('modal-epp')"
+                        class="bg-primary hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium text-sm transition shadow-sm">
+                        <i class="fa-solid fa-plus mr-2"></i> Registrar Entrega
+                    </button>
+                </div>
+                <div class="bg-white shadow-sm ring-1 ring-black ring-opacity-5 rounded-lg overflow-hidden">
+                    <table class="min-w-full divide-y divide-gray-300">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">
+                                    Empleado</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Tipo
+                                    de EPP</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Talla
+                                </th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Fecha
+                                    Entrega</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Firma/Ref</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-epp" class="divide-y divide-gray-200 bg-white">
+                            <!-- Inyectado por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- VIEW: QUIMICOS -->
+            <div id="view-quimicos" class="view-section hidden-view">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Control de Químicos</h2>
+                    <button onclick="openModal('modal-quimico')"
+                        class="bg-primary hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium text-sm transition shadow-sm">
+                        <i class="fa-solid fa-plus mr-2"></i> Añadir Químico
+                    </button>
+                </div>
+                <div class="bg-white shadow-sm ring-1 ring-black ring-opacity-5 rounded-lg overflow-hidden">
+                    <table class="min-w-full divide-y divide-gray-300">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">
+                                    Nombre</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Riesgo
+                                </th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Ubicación</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">
+                                    Caducidad</th>
+                                <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Hoja
+                                    de Seguridad</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-quimicos" class="divide-y divide-gray-200 bg-white">
+                            <!-- Inyectado por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- ======= MODALES ======= -->
+    <!-- Modal Layer -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden z-40 transition-opacity"></div>
+
+    <!-- Modal Nuevo Producto (Inventario) -->
+    <div id="modal-inventario" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title"
+        role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 border-b">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900" id="modal-title">Nuevo Producto de
+                        Inventario</h3>
+                </div>
+                <form id="form-inventario" onsubmit="submitInventario(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">SKU</label>
+                                <input type="text" id="inv-sku" required
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm focus:ring-primary focus:border-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Categoría</label>
+                                <input type="text" id="inv-cat"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Descripción</label>
+                            <input type="text" id="inv-desc" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Proveedor</label>
+                            <input type="text" id="inv-prov"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Cantidad Inicial</label>
+                                <input type="number" id="inv-cant" required min="0" value="0"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Stock Mínimo</label>
+                                <input type="number" id="inv-min" required min="0" value="0"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Guardar</button>
+                        <button type="button" onclick="closeModal('modal-inventario')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal Stock Inventario (+/-) -->
+    <div id="modal-stock" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog"
+        aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                <form id="form-stock" onsubmit="submitStock(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Ajustar Stock</h3>
+                        <input type="hidden" id="stock-id">
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700">Operación</label>
+                            <select id="stock-op"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                                <option value="sumar">Recepción (Sumar)</option>
+                                <option value="restar">Surtido (Restar)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Cantidad</label>
+                            <input type="number" id="stock-cant" required min="1"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Guardar</button>
+                        <button type="button" onclick="closeModal('modal-stock')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Herramientas -->
+    <div id="modal-herramienta" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title"
+        role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                <form id="form-herramienta" onsubmit="submitHerramienta(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Alta de Herramienta</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Nombre de la Herramienta</label>
+                                <input type="text" id="herr-nom" required
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Estado Físico</label>
+                                <select id="herr-est"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                                    <option value="Nueva">Nueva</option>
+                                    <option value="Desgastada">Desgastada</option>
+                                    <option value="Dañada">Dañada</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Guardar
+                            Alta</button>
+                        <button type="button" onclick="closeModal('modal-herramienta')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Herramientas: CHECKOUT -->
+    <div id="modal-checkout" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title"
+        role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                <form id="form-checkout" onsubmit="submitCheckout(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Prestar Herramienta (Check-out)
+                        </h3>
+                        <input type="hidden" id="check-id">
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Asignar A (Nombre
+                                    Trabajador)</label>
+                                <input type="text" id="check-emp" required
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Fecha Estimada Devolución</label>
+                                <input type="date" id="check-dev" required
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Registrar
+                            Salida</button>
+                        <button type="button" onclick="closeModal('modal-checkout')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal EPP -->
+    <div id="modal-epp" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog"
+        aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                <form id="form-epp" onsubmit="submitEpp(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 space-y-4">
+                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Registro Entrega EPP</h3>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tipo de EPP</label>
+                            <input type="text" id="epp-tipo" placeholder="Ej. Guantes de Cuero, Casco" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Talla</label>
+                            <input type="text" id="epp-talla"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Empleado Receptor</label>
+                            <input type="text" id="epp-emp" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Referencia Conformidad
+                                (Firma)</label>
+                            <input type="text" id="epp-firma" placeholder="Nombre completo o iniciales" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Registrar</button>
+                        <button type="button" onclick="closeModal('modal-epp')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Quimicos -->
+    <div id="modal-quimico" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title"
+        role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div
+                class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full">
+                <form id="form-quimico" onsubmit="submitQuimico(event)">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 space-y-4">
+                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Añadir Químico</h3>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Nombre</label>
+                            <input type="text" id="q-nom" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Clasificación Riesgo</label>
+                            <select id="q-riesgo"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                                <option value="Inflamable">Inflamable</option>
+                                <option value="Corrosivo">Corrosivo</option>
+                                <option value="Tóxico">Tóxico</option>
+                                <option value="Irritante">Irritante</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Fecha de Caducidad</label>
+                            <input type="date" id="q-cad" required
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Ubicación Físico</label>
+                            <input type="text" id="q-ubi" required placeholder="Ej. Estante A2"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Hoja de Seguridad (URL/Ref)</label>
+                            <input type="text" id="q-hoja"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm">
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button type="submit"
+                            class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Guardar
+                            Alta</button>
+                        <button type="button" onclick="closeModal('modal-quimico')"
+                            class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- APP LOGIC -->
+    <script src="/static/js/app.js"></script>
+</body>
+
+</html>
